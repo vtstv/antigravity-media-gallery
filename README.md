@@ -12,7 +12,7 @@ A native **Google Antigravity** plugin powered by an **MCP App** UI (`@modelcont
 - **Native side pane & full-page sidebar** — opens from the side pane **`+`** menu (`aux_pane`) or as a full-page view from the left sidebar (`global`).
 - **Theme-synchronized** — automatically follows Antigravity's light and dark themes via host CSS variables.
 - **Zero runtime `node_modules`** — installs as two self-contained bundles (`dist/index.html` and `dist/server.mjs`).
-- **Read-only by design** — indexes local media without modifying or deleting your files.
+- **Read-only on your media** — indexes your local screenshots without modifying or deleting them; optional user-created annotation crops are stored separately in `${PLUGIN_DATA}/annotations/` with automatic cleanup.
 
 ## Features
 
@@ -29,6 +29,7 @@ A native **Google Antigravity** plugin powered by an **MCP App** UI (`@modelcont
 - **Persistent Incremental Caching** — stores a per-conversation folder index (with subdirectory `mtime` fingerprints) in `${PLUGIN_DATA}/index-cache.json` and keeps results warm in memory (5-minute TTL) so restarts and refreshes only rescan new or changed folders.
 - **Lazy Preview Loader** — `IntersectionObserver` + concurrency-limited queue (max 4 in-flight requests) + LRU caching on both server and client.
 - **Lightbox Viewer** — zoom (`+`/`-`/`0`/scroll wheel), drag-to-pan, keyboard navigation (`ArrowLeft`/`ArrowRight`/`Esc`), inline `.webm`/`.mp4` video playback, copy path, reveal in Explorer/Finder/xdg-open, open externally, open in side pane, and **Attach to Chat** (`updateModelContext`).
+- **Inline Region Annotations** — click **Annotate** (or press `A`) on any image in the Lightbox to drag multiple numbered rectangles, write notes in a floating popover anchored directly to each box (`Enter` to collapse, `Esc` to dismiss), and generate an annotated overview PNG plus 1:1 region crops with pixel coordinates. In conversations / `aux_pane`, **Attach to chat** creates a grouped context pill with `media-gallery://annotations/` `resource_link`s; in the global sidebar view, **Save & copy prompt** saves the PNGs and copies the ready-to-paste prompt (plus an optional clipboard image copy button). Temporary files are auto-cleaned after 7 days or 50 files and can be cleared manually anytime.
 - **Before / After Comparison** — select any two images to compare **Side by Side** or with a draggable **Split Slider**.
 
 ## Requirements
@@ -110,6 +111,11 @@ Uninstall **Media Gallery** from its page under **Plugins** / **Customizations**
 | `get_media_preview` | App only | Streams a base64 preview for a single validated media item ID. |
 | `reveal_in_folder` | App only | Reveals a validated media item in the OS file manager. |
 | `open_media_file` | App only | Opens a validated media item in the default OS viewer. |
+| `save_annotations` | App only | Validates and saves an annotated overview PNG plus cropped region PNGs into `${PLUGIN_DATA}/annotations/` with automatic TTL/file-count cleanup. |
+| `get_annotation_stats` | App only | Runs cleanup and returns the current count and disk usage of saved annotation PNGs. |
+| `clear_annotations` | App only | Deletes all temporary annotation PNGs managed by the plugin. |
+
+The server also exposes a dynamic read-only MCP resource template `media-gallery://annotations/{fileName}` (`image/png`) for saved annotations and region crops referenced by `resource_link` pills.
 
 ## Configuration
 
@@ -131,7 +137,8 @@ For fast UI iteration without rebuilding the server, set `MEDIA_GALLERY_APP_HTML
 - **No command-shell injection:** External viewers and file managers are launched directly via `spawn` argument arrays without `shell: true` or `cmd.exe`. On Windows, `open_media_file` passes the validated target path through an environment variable to `Start-Process -FilePath $env:AG_MEDIA_TARGET` so shell metacharacters in filenames are never evaluated.
 - **Bounded file descriptor reads:** `get_media_preview` opens the target file descriptor, checks `isFile()` and `stat.size` on the open handle, and caps reads at 12 MiB (images) / 20 MiB (videos) to prevent TOCTOU races, FIFO hangs, or memory exhaustion.
 - **Input & output validation:** Tool arguments are strictly validated with bounded `zod` schemas (including fixed-format 16-hex-char item IDs). The UI verifies every preview `data:` URI against an explicit raster/video MIME prefix allowlist before rendering.
-- **Least privilege:** App-only tools (`get_media_preview`, `reveal_in_folder`, `open_media_file`) are hidden from the model via `_meta.ui.visibility: ["app"]`. `conversation_summaries.db` is opened read-only using static SQL queries.
+- **Validated annotation storage & auto-cleanup:** `save_annotations` verifies the `data:image/png;base64,` prefix, base64 syntax, PNG magic bytes (`89 50 4E 47 0D 0A 1A 0A`), and a 10 MiB per-image limit, writing only server-generated filenames inside `${PLUGIN_DATA}/annotations/` with automatic cleanup (7-day TTL, max 50 files). `media-gallery://annotations/{fileName}` enforces the same strict filename pattern and rejects symlinks and traversal attempts.
+- **Least privilege:** App-only tools (`get_media_preview`, `reveal_in_folder`, `open_media_file`, `save_annotations`, `get_annotation_stats`, `clear_annotations`) are hidden from the model via `_meta.ui.visibility: ["app"]`. `conversation_summaries.db` is opened read-only using static SQL queries.
 - **Isolated UI & zero network access:** The UI runs inside Antigravity's default sandboxed CSP (`default-src 'none'`), makes zero external requests, and stores no browser state.
 
 ## Development

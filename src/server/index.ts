@@ -7,17 +7,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import {
   ALL_CATEGORIES,
+  ANNOTATION_NOTE_MAX_LENGTH,
+  ANNOTATION_RESOURCE_SCHEME,
   APP_RESOURCE_URI,
+  MAX_ANNOTATION_IMAGE_BYTES,
+  MAX_ANNOTATION_REGIONS,
   MAX_IMAGE_PREVIEW_BYTES,
   MAX_VIDEO_PREVIEW_BYTES,
   type MediaCategory,
   type MediaPreviewResponse,
 } from '../shared/protocol.ts';
+import { AnnotationStore, resolveAnnotationsDir } from './annotations.ts';
 import { openWithDefaultApp, revealInFileManager } from './open-folder.ts';
 import { isAllowedMediaPath, resolveCacheDir, resolveDataRoot } from './paths.ts';
 import { PreviewCache } from './preview-cache.ts';
@@ -28,6 +33,8 @@ const dataRoot = resolveDataRoot();
 const cacheDir = resolveCacheDir();
 const scanner = new MediaScanner(dataRoot, { cacheDir });
 const previewCache = new PreviewCache();
+const annotationStore = new AnnotationStore(resolveAnnotationsDir(cacheDir));
+const MAX_PNG_DATA_URI_LEN = Math.ceil((MAX_ANNOTATION_IMAGE_BYTES * 4) / 3) + 64;
 
 const categoryEnum = z.enum(ALL_CATEGORIES as [MediaCategory, ...MediaCategory[]]);
 const sortEnum = z.enum(['newest', 'oldest', 'largest', 'name']);
@@ -102,7 +109,7 @@ function loadAppHtml(): string {
 
 const server = new McpServer({
   name: 'media-gallery',
-  version: '1.0.0',
+  version: '1.1.0',
 });
 
 // UI Resource (single self-contained HTML bundle)
@@ -133,6 +140,33 @@ server.registerResource(
       },
     ],
   }),
+);
+
+// Dynamic PNG resources for saved screenshot annotations & region crops (referenced via resource_link pills).
+server.registerResource(
+  'media-gallery-annotation',
+  new ResourceTemplate(`${ANNOTATION_RESOURCE_SCHEME}{fileName}`, { list: undefined }),
+  {
+    title: 'Saved Annotation Image',
+    description: 'Annotated screenshot overview or cropped region PNG saved by Media Gallery.',
+    mimeType: 'image/png',
+  },
+  async (uri, variables) => {
+    const rawName = Array.isArray(variables.fileName) ? variables.fileName[0] : variables.fileName;
+    const file = rawName ? annotationStore.readManagedFile(rawName) : null;
+    if (!file) {
+      throw new Error('Annotation image not found or expired.');
+    }
+    return {
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: file.mimeType,
+          blob: file.buffer.toString('base64'),
+        },
+      ],
+    };
+  },
 );
 
 // Primary entrypoint tool (inline + aux_pane + global sidebar)
@@ -450,6 +484,113 @@ server.registerTool(
     return {
       content: [{ type: 'text', text: `Opened ${item.fileName}` }],
       structuredContent: { ok: true, filePath: item.filePath },
+    };
+  },
+);
+
+// App-only: save annotated overview PNG + per-region crop PNGs with auto-cleanup
+server.registerTool(
+  'save_annotations',
+  {
+    title: 'Save Region Annotations',
+    description:
+      'Save an annotated screenshot overview and cropped region PNGs into the plugin annotations directory with automatic TTL and file-count cleanup.',
+    inputSchema: {
+      sourceId: itemIdSchema.describe('Source media item ID.'),
+      annotatedImageDataUri: z
+        .string()
+        .max(MAX_PNG_DATA_URI_LEN)
+        .describe('PNG base64 data URI of the full screenshot with numbered boxes drawn.'),
+      regions: z
+        .array(
+          z.object({
+            index: z.number().int().min(1).max(MAX_ANNOTATION_REGIONS),
+            x: z.number().int().min(0).max(50000),
+            y: z.number().int().min(0).max(50000),
+            width: z.number().int().min(1).max(50000),
+            height: z.number().int().min(1).max(50000),
+            note: z.string().max(ANNOTATION_NOTE_MAX_LENGTH),
+            cropDataUri: z.string().max(MAX_PNG_DATA_URI_LEN),
+          }),
+        )
+        .min(1)
+        .max(MAX_ANNOTATION_REGIONS),
+    },
+    _meta: {
+      ui: { visibility: ['app'] },
+    },
+  },
+  async ({ sourceId, annotatedImageDataUri, regions }) => {
+    const item = await scanner.getItemById(sourceId);
+    if (!item || item.kind !== 'image' || !(await isRegularAllowedFile(item.filePath))) {
+      return {
+        content: [{ type: 'text', text: 'Source image not found or outside allowed media roots.' }],
+        isError: true,
+      };
+    }
+
+    try {
+      const saved = annotationStore.saveSession(annotatedImageDataUri, regions);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `Saved annotated overview and ${saved.regions.length} region crop(s).`,
+          },
+        ],
+        structuredContent: saved as unknown as Record<string, unknown>,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to save annotation images.';
+      return {
+        content: [{ type: 'text', text: message }],
+        isError: true,
+      };
+    }
+  },
+);
+
+// App-only: inspect saved annotation cache usage (also triggers TTL/limit cleanup)
+server.registerTool(
+  'get_annotation_stats',
+  {
+    title: 'Get Annotation Storage Stats',
+    description: 'Clean up expired annotation files and return current saved file count and disk usage.',
+    inputSchema: {},
+    _meta: {
+      ui: { visibility: ['app'] },
+    },
+  },
+  async () => {
+    const stats = annotationStore.getStats();
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Saved annotation files: ${stats.fileCount}/${stats.maxFiles} (${formatBytes(stats.totalBytes)})`,
+        },
+      ],
+      structuredContent: stats as unknown as Record<string, unknown>,
+    };
+  },
+);
+
+// App-only: delete all saved annotation files managed by this plugin
+server.registerTool(
+  'clear_annotations',
+  {
+    title: 'Clear Saved Annotations',
+    description: 'Delete all temporary annotated screenshots and region crops saved by Media Gallery.',
+    inputSchema: {},
+    _meta: {
+      ui: { visibility: ['app'] },
+    },
+  },
+  async () => {
+    const res = annotationStore.clearAll();
+    return {
+      content: [{ type: 'text', text: `Deleted ${res.deletedCount} saved annotation file(s).` }],
+      structuredContent: res as unknown as Record<string, unknown>,
     };
   },
 );

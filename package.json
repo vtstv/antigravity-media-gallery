@@ -1,6 +1,6 @@
 {
   "name": "media-gallery",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Browse, filter, preview, compare, and attach screenshots and browser recordings captured by Google Antigravity agents across all conversations and projects.",
   "type": "module",
   "license": "MIT",
@@ -31,7 +31,7 @@
     "build:ui": "vite build",
     "build:server": "esbuild src/server/index.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/server.mjs --external:node:sqlite",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/paths.test.ts tests/scanner.test.ts",
+    "test": "node --experimental-strip-types --test tests/paths.test.ts tests/scanner.test.ts tests/annotations.test.ts",
     "install-plugin": "npm run build && node scripts/install.mjs",
     "package": "npm run build && node scripts/package.mjs",
     "dev:ui": "vite"

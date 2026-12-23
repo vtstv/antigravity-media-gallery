@@ -136,6 +136,56 @@ export const APP_RESOURCE_URI = 'ui://media-gallery/app.html';
 export const MAX_IMAGE_PREVIEW_BYTES = 12 * 1024 * 1024; // 12 MiB
 export const MAX_VIDEO_PREVIEW_BYTES = 20 * 1024 * 1024; // 20 MiB
 
+export const ANNOTATION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+export const ANNOTATION_MAX_FILES = 50;
+export const MAX_ANNOTATION_REGIONS = 20;
+export const MAX_ANNOTATION_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MiB per PNG
+export const ANNOTATION_NOTE_MAX_LENGTH = 1000;
+
+export interface AnnotationRegionInput {
+  index: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  note: string;
+  cropDataUri: string;
+}
+
+export interface SavedAnnotationRegion {
+  index: number;
+  fileName: string;
+  filePath: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  note: string;
+}
+
+export interface AnnotationStorageStats {
+  fileCount: number;
+  totalBytes: number;
+  maxFiles: number;
+  ttlDays: number;
+}
+
+export interface SaveAnnotationsResponse {
+  sessionId: string;
+  annotatedFileName: string;
+  annotatedPath: string;
+  regions: SavedAnnotationRegion[];
+  prunedCount: number;
+  storage: AnnotationStorageStats;
+}
+
+export const ANNOTATION_RESOURCE_SCHEME = 'media-gallery://annotations/';
+
+export interface ClearAnnotationsResponse {
+  deletedCount: number;
+  storage: AnnotationStorageStats;
+}
+
 export const ALLOWED_IMAGE_MIME: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',

@@ -12,11 +12,13 @@ import {
   LayoutGrid,
   RefreshCw,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
   ALL_CATEGORIES,
   CATEGORY_LABELS,
+  type AnnotationStorageStats,
   type MediaCategory,
   type MediaFacets,
   type MediaStats,
@@ -46,6 +48,8 @@ interface ToolbarProps {
   totalMatched: number;
   facets: MediaFacets | null;
   stats: MediaStats | null;
+  annotationStats: AnnotationStorageStats | null;
+  onClearSavedAnnotations: () => void;
 }
 
 export function Toolbar({
@@ -70,6 +74,8 @@ export function Toolbar({
   totalMatched,
   facets,
   stats,
+  annotationStats,
+  onClearSavedAnnotations,
 }: ToolbarProps) {
   return (
     <header className="mg-toolbar">
@@ -87,6 +93,17 @@ export function Toolbar({
           )}
         </div>
         <div className="mg-header-actions">
+          {annotationStats && annotationStats.fileCount > 0 && (
+            <button
+              type="button"
+              className="mg-btn mg-btn-icon"
+              onClick={onClearSavedAnnotations}
+              title={`Clear ${annotationStats.fileCount} saved annotation crop(s) (${formatBytes(annotationStats.totalBytes)})`}
+              aria-label="Clear saved annotation crops"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
           <button
             type="button"
             className={`mg-btn mg-btn-icon ${groupByConversation ? 'mg-btn-active' : ''}`}

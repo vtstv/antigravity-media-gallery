@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "media-gallery",
   "displayName": "Media Gallery",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Browse, filter, preview, compare, and attach agent screenshots and browser recordings across all conversations and projects.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

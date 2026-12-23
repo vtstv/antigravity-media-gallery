@@ -14,20 +14,26 @@ import { GitCompare, Images, Loader2, MessageSquare, X } from 'lucide-react';
 import { z } from 'zod';
 import {
   ALL_CATEGORIES,
+  ANNOTATION_RESOURCE_SCHEME,
   DEFAULT_CATEGORIES,
+  type AnnotationRegionInput,
+  type AnnotationStorageStats,
+  type ClearAnnotationsResponse,
   type MediaCategory,
   type MediaFacets,
   type MediaItem,
   type MediaStats,
+  type SaveAnnotationsResponse,
   type SearchMediaResponse,
   type SortMode,
 } from '../shared/protocol';
+import { buildAnnotationPrompt } from './annotations';
 import { CompareModal } from './components/CompareModal';
 import { Lightbox } from './components/Lightbox';
 import { MediaCard } from './components/MediaCard';
 import { Toolbar } from './components/Toolbar';
 import { sharedPreviewLoader } from './previewLoader';
-import { formatRelativeDate } from './utils';
+import { copyToClipboard, formatRelativeDate } from './utils';
 
 const PAGE_SIZE = 60;
 
@@ -58,6 +64,7 @@ export function App() {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [annotationStats, setAnnotationStats] = useState<AnnotationStorageStats | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const initialResultApplied = useRef(false);
 
@@ -133,7 +140,7 @@ export function App() {
 
   // Connect to MCP Apps host once
   useEffect(() => {
-    const mcpApp = new McpApp({ name: 'Media Gallery', version: '1.0.0' }, {});
+    const mcpApp = new McpApp({ name: 'Media Gallery', version: '1.1.0' }, {});
     appRef.current = mcpApp;
     sharedPreviewLoader.setApp(mcpApp);
 
@@ -168,6 +175,17 @@ export function App() {
         applyThemeFromCtx(mcpApp.getHostContext());
         const caps = mcpApp.getHostCapabilities();
         setCanAttachToChat(Boolean(caps?.updateModelContext));
+        void mcpApp
+          .callServerTool({ name: 'get_annotation_stats', arguments: {} })
+          .then((res) => {
+            const payload = res.structuredContent as unknown as AnnotationStorageStats | undefined;
+            if (payload && typeof payload.fileCount === 'number') {
+              setAnnotationStats(payload);
+            }
+          })
+          .catch(() => {
+            // Non-fatal if older server binary is still running before restart.
+          });
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : 'Failed to connect to host.');
@@ -265,6 +283,132 @@ export function App() {
     }
   };
 
+  const handleClearSavedAnnotations = async () => {
+    const mcpApp = appRef.current;
+    if (!mcpApp) return;
+    try {
+      const res = await mcpApp.callServerTool({ name: 'clear_annotations', arguments: {} });
+      const payload = res.structuredContent as unknown as ClearAnnotationsResponse | undefined;
+      if (payload?.storage) {
+        setAnnotationStats(payload.storage);
+      }
+      const deleted = payload?.deletedCount ?? 0;
+      showToast(
+        deleted > 0
+          ? `Cleared ${deleted} saved annotation file${deleted === 1 ? '' : 's'}`
+          : 'No saved annotation files to clear',
+      );
+    } catch {
+      showToast('Failed to clear saved annotation files');
+    }
+  };
+
+  const handleSubmitAnnotations = async (
+    item: MediaItem,
+    annotatedDataUri: string,
+    regions: AnnotationRegionInput[],
+  ): Promise<boolean> => {
+    const mcpApp = appRef.current;
+    if (!mcpApp) return false;
+    try {
+      const res = await mcpApp.callServerTool({
+        name: 'save_annotations',
+        arguments: {
+          sourceId: item.id,
+          annotatedImageDataUri: annotatedDataUri,
+          regions,
+        },
+      });
+      const saved = res.structuredContent as unknown as SaveAnnotationsResponse | undefined;
+      if (res.isError || !saved?.annotatedPath) {
+        const msg =
+          Array.isArray(res.content) && res.content[0] && 'text' in res.content[0]
+            ? String(res.content[0].text)
+            : 'Failed to save annotation images';
+        showToast(msg);
+        return false;
+      }
+
+      if (saved.storage) {
+        setAnnotationStats(saved.storage);
+      }
+
+      const promptText = buildAnnotationPrompt(item, saved);
+      const count = saved.regions.length;
+      const areaLabel = `${count} area${count === 1 ? '' : 's'}`;
+
+      if (canAttachToChat) {
+        const groupLabel = `${item.fileName} (${areaLabel})`;
+        const notePreview = saved.regions
+          .map((r) => `#${r.index}: ${r.note.trim() || `${r.width}×${r.height}`}`)
+          .join(' · ');
+
+        const richContent: Parameters<McpApp['updateModelContext']>[0]['content'] = [
+          {
+            type: 'text',
+            text: promptText,
+            _meta: {
+              'com.google.antigravity/ui': {
+                label: 'Annotation notes',
+                description: notePreview,
+                group: { label: groupLabel },
+              },
+            },
+          },
+          {
+            type: 'resource_link',
+            uri: `${ANNOTATION_RESOURCE_SCHEME}${saved.annotatedFileName}`,
+            name: saved.annotatedFileName,
+            title: `Overview (${item.fileName})`,
+            mimeType: 'image/png',
+          },
+          ...saved.regions.map((r) => {
+            const shortNote = r.note.trim().slice(0, 42);
+            return {
+              type: 'resource_link' as const,
+              uri: `${ANNOTATION_RESOURCE_SCHEME}${r.fileName}`,
+              name: r.fileName,
+              title: shortNote ? `#${r.index}: ${shortNote}` : `Region #${r.index} (${r.width}×${r.height})`,
+              mimeType: 'image/png',
+            };
+          }),
+        ];
+
+        try {
+          await mcpApp.updateModelContext({ content: richContent });
+        } catch {
+          // Fall back to a single text pill if the host rejects resource_link blocks.
+          await mcpApp.updateModelContext({
+            content: [
+              {
+                type: 'text',
+                text: promptText,
+                _meta: {
+                  'com.google.antigravity/ui': {
+                    label: groupLabel,
+                    description: notePreview,
+                  },
+                },
+              },
+            ],
+          });
+        }
+        showToast(`Attached ${areaLabel} from ${item.fileName} to next chat message`);
+      } else {
+        const copied = await copyToClipboard(promptText);
+        showToast(
+          copied
+            ? `Saved ${areaLabel} and copied prompt — paste into chat`
+            : `Saved ${areaLabel} to plugin cache (unable to access clipboard)`,
+        );
+      }
+      return true;
+    } catch {
+      showToast('Failed to save annotations');
+      return false;
+    }
+  };
+
   const handleAttachToChat = async (item: MediaItem) => {
     const mcpApp = appRef.current;
     if (!mcpApp || !canAttachToChat) return;
@@ -357,6 +501,8 @@ export function App() {
         totalMatched={total}
         facets={facets}
         stats={stats}
+        annotationStats={annotationStats}
+        onClearSavedAnnotations={() => void handleClearSavedAnnotations()}
       />
 
       <main className="mg-scroll">
@@ -485,7 +631,10 @@ export function App() {
           onNext={() => setActiveIndex((i) => (i !== null && i < items.length - 1 ? i + 1 : i))}
           onClose={() => setActiveIndex(null)}
           canAttachToChat={canAttachToChat}
+          annotationStats={annotationStats}
           onAttachToChat={(it) => void handleAttachToChat(it)}
+          onSubmitAnnotations={handleSubmitAnnotations}
+          onClearSavedAnnotations={handleClearSavedAnnotations}
           onReveal={(it) => void handleReveal(it)}
           onOpenExternal={(it) => void handleOpenExternal(it)}
           onOpenInSidePane={(it) => void handleOpenInSidePane(it)}
