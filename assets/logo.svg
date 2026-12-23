@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="40" y1="36" x2="58" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer stacked frame (10% margin baked in: 13..115) -->
+  <rect x="26" y="16" width="84" height="68" rx="14" fill="#1E293B" fill-opacity="0.22" stroke="#6366F1" stroke-width="3"/>
+  <!-- Main card -->
+  <rect x="16" y="30" width="88" height="72" rx="16" fill="url(#bg)"/>
+  <!-- Inner photo frame -->
+  <rect x="24" y="38" width="72" height="56" rx="10" fill="#0F172A" fill-opacity="0.25"/>
+  <!-- Sun -->
+  <circle cx="43" cy="54" r="7" fill="url(#sun)"/>
+  <!-- Mountains -->
+  <path d="M27 89L48 63L63 79L75 66L93 89H27Z" fill="#FFFFFF" fill-opacity="0.95"/>
+  <!-- Sparkle badge -->
+  <circle cx="98" cy="30" r="14" fill="#0F172A" stroke="#FFFFFF" stroke-width="3"/>
+  <path d="M98 21L100.3 27.7L107 30L100.3 32.3L98 39L95.7 32.3L89 30L95.7 27.7L98 21Z" fill="#38BDF8"/>
+  <!-- Bottom gallery dots / film strip hint -->
+  <rect x="34" y="108" width="16" height="5" rx="2.5" fill="#6366F1" fill-opacity="0.9"/>
+  <rect x="54" y="108" width="16" height="5" rx="2.5" fill="#94A3B8" fill-opacity="0.6"/>
+  <rect x="74" y="108" width="16" height="5" rx="2.5" fill="#94A3B8" fill-opacity="0.4"/>
+</svg>

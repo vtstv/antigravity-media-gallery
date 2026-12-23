@@ -1,0 +1,21 @@
+{
+  "name": "antigravity-media-gallery",
+  "displayName": "Media Gallery",
+  "description": "Browse, filter, preview, compare, and attach screenshots and browser recordings captured by Antigravity agents across all conversations and projects.",
+  "version": "1.0.0",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Murr",
+    "url": "https://github.com/vtstv"
+  },
+  "homepage": "https://github.com/vtstv/antigravity-media-gallery",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vtstv/antigravity-media-gallery"
+  },
+  "suggestedPrompts": [
+    "Open the Media Gallery to browse all agent screenshots",
+    "Show the latest browser screenshots captured across my projects",
+    "Summarize how many screenshots and recordings are stored locally"
+  ]
+}

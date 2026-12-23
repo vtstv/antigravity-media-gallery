@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Logs and caches
+*.log
+npm-debug.log*
+.cache/
+.vite/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local agent instructions & workspace metadata (never commit)
+agent.md
+AGENT.md
+agents.md
+AGENTS.md
+claude.md
+CLAUDE.md
+gemini.md
+GEMINI.md
+.agents/
+_agents/
+.gemini/
+.claude/
+.cursor/
+.codex/
+
+# Temporary files
+tmp/
+temp/
+scratch/

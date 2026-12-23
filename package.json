@@ -1,0 +1,55 @@
+{
+  "name": "antigravity-media-gallery",
+  "version": "1.0.0",
+  "description": "Browse, filter, preview, compare, and attach screenshots and browser recordings captured by Google Antigravity agents across all conversations and projects.",
+  "type": "module",
+  "license": "MIT",
+  "author": {
+    "name": "Murr",
+    "url": "https://github.com/vtstv"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vtstv/antigravity-media-gallery.git"
+  },
+  "homepage": "https://github.com/vtstv/antigravity-media-gallery",
+  "keywords": [
+    "antigravity",
+    "mcp",
+    "mcp-app",
+    "plugin",
+    "screenshots",
+    "media-gallery",
+    "browser-recordings"
+  ],
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "build": "npm run build:ui && npm run build:server",
+    "build:ui": "vite build",
+    "build:server": "esbuild src/server/index.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/server.mjs --external:node:sqlite",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/paths.test.ts tests/scanner.test.ts",
+    "install-plugin": "npm run build && node scripts/install.mjs",
+    "dev:ui": "vite"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "lucide-react": "^0.540.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.5.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.2",
+    "vite": "^6.3.5",
+    "vite-plugin-singlefile": "^2.3.0"
+  }
+}
