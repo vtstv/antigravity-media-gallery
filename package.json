@@ -1,7 +1,7 @@
 {
   "name": "media-gallery",
   "version": "1.1.0",
-  "description": "Browse, filter, preview, compare, and attach screenshots and browser recordings captured by Google Antigravity agents across all conversations and projects.",
+  "description": "Browse, preview, compare, and annotate agent screenshots and browser recordings across your projects.",
   "type": "module",
   "license": "MIT",
   "author": {

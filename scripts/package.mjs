@@ -13,15 +13,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 
 const BUNDLE_FILES = [
-  'plugin.json',
-  'mcp_config.json',
-  'README.md',
-  'CHANGELOG.md',
-  'LICENSE',
-  'assets/logo.svg',
-  'assets/screenshot.jpg',
-  'dist/server.mjs',
-  'dist/index.html',
+  { src: 'plugin.json', dst: 'plugin.json' },
+  { src: 'mcp_config.json', dst: 'mcp_config.json' },
+  { src: 'docs/PLUGIN_README.md', dst: 'README.md' },
+  { src: 'CHANGELOG.md', dst: 'CHANGELOG.md' },
+  { src: 'LICENSE', dst: 'LICENSE' },
+  { src: 'assets/logo.svg', dst: 'assets/logo.svg' },
+  { src: 'assets/screenshot.jpg', dst: 'assets/screenshot.jpg' },
+  { src: 'dist/server.mjs', dst: 'dist/server.mjs' },
+  { src: 'dist/index.html', dst: 'dist/index.html' },
 ];
 
 const FORBIDDEN_PREFIXES = ['antigravity', 'gemini', 'claude', 'cursor'];
@@ -97,10 +97,10 @@ for (const [serverName, cfg] of Object.entries(mcpConfig.mcpServers)) {
 }
 
 // 3. Ensure all required bundle files exist.
-for (const rel of BUNDLE_FILES) {
-  const full = path.join(repoRoot, rel);
+for (const file of BUNDLE_FILES) {
+  const full = path.join(repoRoot, file.src);
   if (!fs.existsSync(full)) {
-    fail(`Missing required bundle file: ${rel} (run "npm run build" first).`);
+    fail(`Missing required bundle file: ${file.src} (run "npm run build" first).`);
   }
 }
 
@@ -114,9 +114,9 @@ fs.rmSync(stageDir, { recursive: true, force: true });
 fs.rmSync(zipPath, { force: true });
 fs.mkdirSync(stageDir, { recursive: true });
 
-for (const rel of BUNDLE_FILES) {
-  const src = path.join(repoRoot, rel);
-  const dst = path.join(stageDir, rel);
+for (const file of BUNDLE_FILES) {
+  const src = path.join(repoRoot, file.src);
+  const dst = path.join(stageDir, file.dst);
   fs.mkdirSync(path.dirname(dst), { recursive: true });
   fs.copyFileSync(src, dst);
 }
@@ -152,4 +152,4 @@ console.log(`Marketplace bundle validated and packaged:`);
 console.log(`  Plugin ID:  ${manifest.name} (${manifest.displayName} v${manifest.version})`);
 console.log(`  Folder:     ${stageDir}`);
 console.log(`  Archive:    ${zipPath} (${zipSizeKb} KB)`);
-console.log(`  Files (${BUNDLE_FILES.length}): ${BUNDLE_FILES.join(', ')}`);
+console.log(`  Files (${BUNDLE_FILES.length}): ${BUNDLE_FILES.map((f) => f.dst).join(', ')}`);

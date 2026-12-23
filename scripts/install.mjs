@@ -18,19 +18,19 @@ const targetDir = path.join(pluginsRoot, pluginName);
 const legacyDir = path.join(pluginsRoot, legacyPluginName);
 
 const filesToCopy = [
-  'plugin.json',
-  'mcp_config.json',
-  'README.md',
-  'CHANGELOG.md',
-  'LICENSE',
-  'assets/logo.svg',
-  'assets/screenshot.jpg',
-  'dist/server.mjs',
-  'dist/index.html',
+  { src: 'plugin.json', dst: 'plugin.json' },
+  { src: 'mcp_config.json', dst: 'mcp_config.json' },
+  { src: 'docs/PLUGIN_README.md', dst: 'README.md' },
+  { src: 'CHANGELOG.md', dst: 'CHANGELOG.md' },
+  { src: 'LICENSE', dst: 'LICENSE' },
+  { src: 'assets/logo.svg', dst: 'assets/logo.svg' },
+  { src: 'assets/screenshot.jpg', dst: 'assets/screenshot.jpg' },
+  { src: 'dist/server.mjs', dst: 'dist/server.mjs' },
+  { src: 'dist/index.html', dst: 'dist/index.html' },
 ];
 
-for (const rel of filesToCopy) {
-  const src = path.join(repoRoot, rel);
+for (const file of filesToCopy) {
+  const src = path.join(repoRoot, file.src);
   if (!fs.existsSync(src)) {
     console.error(`Missing required build artifact: ${src}`);
     console.error('Run "npm run build" before installing.');
@@ -42,9 +42,9 @@ for (const rel of filesToCopy) {
 // even when Antigravity currently holds a handle to the running MCP server directory.
 fs.mkdirSync(targetDir, { recursive: true });
 
-for (const rel of filesToCopy) {
-  const src = path.join(repoRoot, rel);
-  const dst = path.join(targetDir, rel);
+for (const file of filesToCopy) {
+  const src = path.join(repoRoot, file.src);
+  const dst = path.join(targetDir, file.dst);
   fs.mkdirSync(path.dirname(dst), { recursive: true });
   fs.copyFileSync(src, dst);
 }
