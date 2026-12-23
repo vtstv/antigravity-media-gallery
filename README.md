@@ -6,6 +6,8 @@
 
 A native **Google Antigravity** plugin powered by an **MCP App** UI (`@modelcontextprotocol/ext-apps`) that lets you browse, filter, preview, compare, and attach screenshots and browser recordings captured by Antigravity agents across **all conversations and projects**.
 
+![Antigravity Media Gallery screenshot](assets/screenshot.jpg)
+
 - **Zero background ports** — runs cleanly over stdio MCP inside Antigravity.
 - **Native side pane & full-page sidebar** — opens from the side pane **`+`** menu (`aux_pane`) or as a full-page view from the left sidebar (`global`).
 - **Theme-synchronized** — automatically follows Antigravity's light and dark themes via host CSS variables.
