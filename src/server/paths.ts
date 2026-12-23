@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Murr
- * https://github.com/vtstv/antigravity-media-gallery
+ * https://github.com/vtstv/media-gallery-for-antigravity
  * SPDX-License-Identifier: MIT
  */
 
@@ -21,8 +21,8 @@ export function resolveDataRoot(argv: string[] = process.argv.slice(2), env: Nod
     }
   }
 
-  if (env.ANTIGRAVITY_MEDIA_ROOT?.trim()) {
-    return path.resolve(env.ANTIGRAVITY_MEDIA_ROOT.trim());
+  if (env.MEDIA_GALLERY_ROOT?.trim()) {
+    return path.resolve(env.MEDIA_GALLERY_ROOT.trim());
   }
 
   return path.join(os.homedir(), '.gemini', 'antigravity');
@@ -40,8 +40,8 @@ export function resolveCacheDir(argv: string[] = process.argv.slice(2), env: Nod
     }
   }
 
-  if (env.ANTIGRAVITY_MEDIA_CACHE_DIR?.trim()) {
-    return path.resolve(env.ANTIGRAVITY_MEDIA_CACHE_DIR.trim());
+  if (env.MEDIA_GALLERY_CACHE_DIR?.trim()) {
+    return path.resolve(env.MEDIA_GALLERY_CACHE_DIR.trim());
   }
 
   return null;

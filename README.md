@@ -1,4 +1,4 @@
-# Antigravity Media Gallery
+# Media Gallery for Google Antigravity
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js >= 22.5](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)
@@ -6,9 +6,9 @@
 
 A native **Google Antigravity** plugin powered by an **MCP App** UI (`@modelcontextprotocol/ext-apps`) that lets you browse, filter, preview, compare, and attach screenshots and browser recordings captured by Antigravity agents across **all conversations and projects**.
 
-![Antigravity Media Gallery screenshot](assets/screenshot.jpg)
+![Media Gallery screenshot](assets/screenshot.jpg)
 
-- **Zero background ports** — runs cleanly over stdio MCP inside Antigravity.
+- **Zero background ports** — runs cleanly over stdio MCP inside the Antigravity App.
 - **Native side pane & full-page sidebar** — opens from the side pane **`+`** menu (`aux_pane`) or as a full-page view from the left sidebar (`global`).
 - **Theme-synchronized** — automatically follows Antigravity's light and dark themes via host CSS variables.
 - **Zero runtime `node_modules`** — installs as two self-contained bundles (`dist/index.html` and `dist/server.mjs`).
@@ -33,7 +33,7 @@ A native **Google Antigravity** plugin powered by an **MCP App** UI (`@modelcont
 
 ## Requirements
 
-- **Google Antigravity** (App / desktop client with MCP Apps support)
+- **Google Antigravity App** (desktop client with MCP Apps support)
 - **Git**
 - **Node.js `>= 22.5.0`** and **npm** (check with `node -v`; `node:sqlite` is built in on Node 22.5+, and falls back gracefully if unavailable)
 
@@ -42,8 +42,8 @@ A native **Google Antigravity** plugin powered by an **MCP App** UI (`@modelcont
 ### Windows (PowerShell)
 
 ```powershell
-git clone https://github.com/vtstv/antigravity-media-gallery.git
-cd antigravity-media-gallery
+git clone https://github.com/vtstv/media-gallery-for-antigravity.git
+cd media-gallery-for-antigravity
 npm ci
 npm run install-plugin
 ```
@@ -51,8 +51,8 @@ npm run install-plugin
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/vtstv/antigravity-media-gallery.git
-cd antigravity-media-gallery
+git clone https://github.com/vtstv/media-gallery-for-antigravity.git
+cd media-gallery-for-antigravity
 npm ci
 npm run install-plugin
 ```
@@ -61,8 +61,8 @@ npm run install-plugin
 
 | OS | Install Path |
 | --- | --- |
-| Windows | `%USERPROFILE%\.gemini\config\plugins\antigravity-media-gallery` |
-| macOS / Linux | `~/.gemini/config/plugins/antigravity-media-gallery` |
+| Windows | `%USERPROFILE%\.gemini\config\plugins\media-gallery` |
+| macOS / Linux | `~/.gemini/config/plugins/media-gallery` |
 
 > **No manual `mcp_config.json` editing required.** Antigravity discovers plugins placed under `~/.gemini/config/plugins/` automatically.
 
@@ -77,20 +77,20 @@ npm run install-plugin
 ### Updating
 
 ```bash
-cd antigravity-media-gallery
+cd media-gallery-for-antigravity
 git pull
 npm ci
 npm run install-plugin
 ```
 
-The installer overwrites files in place so updates succeed on Windows even while Antigravity is running. Restart the `antigravity-media-gallery_gallery` server from **MCP Servers** settings (or restart Antigravity) to load the updated server bundle.
+The installer overwrites files in place so updates succeed on Windows even while Antigravity is running. Restart the `media-gallery_gallery` server from **MCP Servers** settings (or restart Antigravity) to load the updated server bundle.
 
 ### Uninstalling
 
 Uninstall **Media Gallery** from its page under **Plugins** / **Customizations** in Antigravity, or remove the plugin folder directly:
 
-- **Windows (PowerShell):** `Remove-Item -Recurse -Force "$env:USERPROFILE\.gemini\config\plugins\antigravity-media-gallery"`
-- **macOS / Linux:** `rm -rf ~/.gemini/config/plugins/antigravity-media-gallery`
+- **Windows (PowerShell):** `Remove-Item -Recurse -Force "$env:USERPROFILE\.gemini\config\plugins\media-gallery"`
+- **macOS / Linux:** `rm -rf ~/.gemini/config/plugins/media-gallery`
 
 ## Troubleshooting
 
@@ -115,12 +115,12 @@ Uninstall **Media Gallery** from its page under **Plugins** / **Customizations**
 
 By default the server scans `~/.gemini/antigravity`. You can override this via either:
 
-- Environment variable: `ANTIGRAVITY_MEDIA_ROOT=/path/to/antigravity`
+- Environment variable: `MEDIA_GALLERY_ROOT=/path/to/antigravity`
 - CLI flag: `node dist/server.mjs --data-dir=/path/to/antigravity`
 
 The persistent incremental disk cache defaults to `${PLUGIN_DATA}/index-cache.json` via `mcp_config.json` and can be overridden with:
 
-- Environment variable: `ANTIGRAVITY_MEDIA_CACHE_DIR=/path/to/cache`
+- Environment variable: `MEDIA_GALLERY_CACHE_DIR=/path/to/cache`
 - CLI flag: `node dist/server.mjs --cache-dir=/path/to/cache`
 
 For fast UI iteration without rebuilding the server, set `MEDIA_GALLERY_APP_HTML` to your HTML bundle path.
@@ -141,16 +141,19 @@ npm run typecheck      # TypeScript strict check
 npm test               # Unit tests (Node test runner with synthetic fixtures)
 npm run build          # Build dist/index.html and dist/server.mjs
 npm run install-plugin # Build and install into Antigravity
+npm run package        # Validate manifest and build release/media-gallery-v*.zip
 ```
 
 ### Project Structure
 
 ```text
-antigravity-media-gallery/
+media-gallery-for-antigravity/
 ├── plugin.json             # Antigravity plugin manifest
 ├── mcp_config.json         # MCP server launch config (${PLUGIN_ROOT})
 ├── assets/logo.svg         # Plugin icon
-├── scripts/install.mjs     # Cross-platform in-place installer
+├── scripts/
+│   ├── install.mjs         # Cross-platform in-place installer
+│   └── package.mjs         # Marketplace validator and release zip builder
 ├── src/
 │   ├── shared/protocol.ts  # Shared types, MIME allowlists, and URI guards
 │   ├── server/             # MCP stdio server, scanner, SQLite metadata reader, preview cache

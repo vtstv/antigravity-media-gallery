@@ -1,21 +1,21 @@
 {
-  "name": "antigravity-media-gallery",
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "media-gallery",
   "displayName": "Media Gallery",
-  "description": "Browse, filter, preview, compare, and attach screenshots and browser recordings captured by Antigravity agents across all conversations and projects.",
   "version": "1.0.0",
+  "description": "Browse, filter, preview, compare, and attach agent screenshots and browser recordings across all conversations and projects.",
   "logo": "assets/logo.svg",
-  "author": {
-    "name": "Murr",
-    "url": "https://github.com/vtstv"
-  },
-  "homepage": "https://github.com/vtstv/antigravity-media-gallery",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/vtstv/antigravity-media-gallery"
-  },
   "suggestedPrompts": [
     "Open the Media Gallery to browse all agent screenshots",
     "Show the latest browser screenshots captured across my projects",
     "Summarize how many screenshots and recordings are stored locally"
-  ]
+  ],
+  "author": {
+    "name": "Murr",
+    "url": "https://github.com/vtstv"
+  },
+  "homepage": "https://github.com/vtstv/media-gallery-for-antigravity",
+  "repository": "https://github.com/vtstv/media-gallery-for-antigravity",
+  "license": "MIT",
+  "keywords": ["media", "gallery", "screenshots", "recordings", "mcp-app"]
 }

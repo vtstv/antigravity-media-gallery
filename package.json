@@ -1,5 +1,5 @@
 {
-  "name": "antigravity-media-gallery",
+  "name": "media-gallery",
   "version": "1.0.0",
   "description": "Browse, filter, preview, compare, and attach screenshots and browser recordings captured by Google Antigravity agents across all conversations and projects.",
   "type": "module",
@@ -10,11 +10,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/vtstv/antigravity-media-gallery.git"
+    "url": "https://github.com/vtstv/media-gallery-for-antigravity.git"
   },
-  "homepage": "https://github.com/vtstv/antigravity-media-gallery",
+  "homepage": "https://github.com/vtstv/media-gallery-for-antigravity",
   "keywords": [
     "antigravity",
+    "google-antigravity",
     "mcp",
     "mcp-app",
     "plugin",
@@ -32,6 +33,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/paths.test.ts tests/scanner.test.ts",
     "install-plugin": "npm run build && node scripts/install.mjs",
+    "package": "npm run build && node scripts/package.mjs",
     "dev:ui": "vite"
   },
   "dependencies": {

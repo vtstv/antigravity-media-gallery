@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Murr
- * https://github.com/vtstv/antigravity-media-gallery
+ * https://github.com/vtstv/media-gallery-for-antigravity
  * SPDX-License-Identifier: MIT
  */
 
@@ -101,7 +101,7 @@ function loadAppHtml(): string {
 }
 
 const server = new McpServer({
-  name: 'antigravity-media-gallery',
+  name: 'media-gallery',
   version: '1.0.0',
 });
 

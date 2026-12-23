@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Murr
- * https://github.com/vtstv/antigravity-media-gallery
+ * https://github.com/vtstv/media-gallery-for-antigravity
  * SPDX-License-Identifier: MIT
  */
 
@@ -63,7 +63,7 @@ describe('paths', () => {
     const custom = path.join(os.tmpdir(), 'custom-root');
     assert.equal(resolveDataRoot([`--data-dir=${custom}`], {}), path.resolve(custom));
     assert.equal(resolveDataRoot(['--data-dir', custom], {}), path.resolve(custom));
-    assert.equal(resolveDataRoot([], { ANTIGRAVITY_MEDIA_ROOT: custom }), path.resolve(custom));
+    assert.equal(resolveDataRoot([], { MEDIA_GALLERY_ROOT: custom }), path.resolve(custom));
     assert.equal(resolveDataRoot([], {}), path.join(os.homedir(), '.gemini', 'antigravity'));
   });
 
@@ -71,7 +71,7 @@ describe('paths', () => {
     const custom = path.join(os.tmpdir(), 'custom-cache');
     assert.equal(resolveCacheDir([`--cache-dir=${custom}`], {}), path.resolve(custom));
     assert.equal(resolveCacheDir(['--cache-dir', custom], {}), path.resolve(custom));
-    assert.equal(resolveCacheDir([], { ANTIGRAVITY_MEDIA_CACHE_DIR: custom }), path.resolve(custom));
+    assert.equal(resolveCacheDir([], { MEDIA_GALLERY_CACHE_DIR: custom }), path.resolve(custom));
     assert.equal(resolveCacheDir(['--cache-dir=${PLUGIN_DATA}'], {}), null);
     assert.equal(resolveCacheDir([], {}), null);
   });

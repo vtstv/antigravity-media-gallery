@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Murr
- * https://github.com/vtstv/antigravity-media-gallery
+ * https://github.com/vtstv/media-gallery-for-antigravity
  * SPDX-License-Identifier: MIT
  */
 
@@ -11,15 +11,20 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
-const pluginName = 'antigravity-media-gallery';
-const targetDir = path.join(os.homedir(), '.gemini', 'config', 'plugins', pluginName);
+const pluginName = 'media-gallery';
+const legacyPluginName = 'antigravity-media-gallery';
+const pluginsRoot = path.join(os.homedir(), '.gemini', 'config', 'plugins');
+const targetDir = path.join(pluginsRoot, pluginName);
+const legacyDir = path.join(pluginsRoot, legacyPluginName);
 
 const filesToCopy = [
   'plugin.json',
   'mcp_config.json',
   'README.md',
+  'CHANGELOG.md',
   'LICENSE',
   'assets/logo.svg',
+  'assets/screenshot.jpg',
   'dist/server.mjs',
   'dist/index.html',
 ];
@@ -45,4 +50,9 @@ for (const rel of filesToCopy) {
 }
 
 console.log(`Installed ${pluginName} to ${targetDir}`);
+if (fs.existsSync(legacyDir)) {
+  console.log('');
+  console.log(`Note: legacy plugin directory still exists at ${legacyDir}`);
+  console.log('Uninstall or remove it so you do not run duplicate Media Gallery plugins.');
+}
 console.log('Open Customizations / Plugins in Antigravity to verify and enable it if needed.');

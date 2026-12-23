@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Murr
- * https://github.com/vtstv/antigravity-media-gallery
+ * https://github.com/vtstv/media-gallery-for-antigravity
  * SPDX-License-Identifier: MIT
  */
 
@@ -274,7 +274,7 @@ export function App() {
           {
             type: 'text',
             text: [
-              `Attached screenshot from Antigravity Media Gallery:`,
+              `Attached screenshot from Media Gallery:`,
               `- File: ${item.fileName}`,
               `- Path: ${item.filePath}`,
               `- Category: ${item.category}`,
