@@ -73,4 +73,113 @@ describe('MediaScanner', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('persists folder index cache on disk and incrementally rescans changed folders', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-mg-cache-'));
+    const cacheDir = path.join(tmp, 'cache');
+    const dataRoot = path.join(tmp, 'data');
+    try {
+      const convA = path.join(dataRoot, 'brain', 'conv-a');
+      const convB = path.join(dataRoot, 'brain', 'conv-b');
+      const convEmpty = path.join(dataRoot, 'brain', 'conv-empty');
+      writeBytes(path.join(convA, 'browser_sandbox', 'screenshots', 'step_1.png'), 100);
+      writeBytes(path.join(convB, 'hero.png'), 200);
+      fs.mkdirSync(convEmpty, { recursive: true });
+
+      // 1. Cold scan writes disk cache
+      const first = new MediaScanner(dataRoot, { cacheDir, cacheTtlMs: 0 });
+      const snap1 = await first.ensureSnapshot(true);
+      assert.equal(snap1.stats.totalItems, 2);
+      assert.equal(snap1.cacheInfo.usedDiskCache, false);
+      assert.equal(snap1.cacheInfo.cacheHits, 0);
+      assert.equal(snap1.cacheInfo.cacheMisses, 3);
+      assert.equal(fs.existsSync(path.join(cacheDir, 'index-cache.json')), true);
+
+      // 2. New scanner instance loads disk cache with 100% folder cache hits
+      const second = new MediaScanner(dataRoot, { cacheDir, cacheTtlMs: 0 });
+      const snap2 = await second.ensureSnapshot(true);
+      assert.equal(snap2.stats.totalItems, 2);
+      assert.equal(snap2.cacheInfo.usedDiskCache, true);
+      assert.equal(snap2.cacheInfo.cacheHits, 3);
+      assert.equal(snap2.cacheInfo.cacheMisses, 0);
+
+      // 3. Adding a file in a nested subdirectory invalidates only conv-a
+      const nestedDir = path.join(convA, 'browser_sandbox', 'screenshots');
+      const oldMtime = fs.statSync(nestedDir).mtimeMs;
+      writeBytes(path.join(nestedDir, 'step_2.png'), 150);
+      // Ensure mtime advances even on fast filesystems with coarse timestamp resolution
+      const bumped = new Date(Math.max(Date.now(), oldMtime) + 2000);
+      fs.utimesSync(nestedDir, bumped, bumped);
+
+      const third = new MediaScanner(dataRoot, { cacheDir, cacheTtlMs: 0 });
+      const snap3 = await third.ensureSnapshot(true);
+      assert.equal(snap3.stats.totalItems, 3);
+      assert.equal(snap3.cacheInfo.cacheHits, 2);
+      assert.equal(snap3.cacheInfo.cacheMisses, 1);
+
+      // 4. Removing conv-b prunes its cached records
+      fs.rmSync(convB, { recursive: true, force: true });
+      const fourth = new MediaScanner(dataRoot, { cacheDir, cacheTtlMs: 0 });
+      const snap4 = await fourth.ensureSnapshot(true);
+      assert.equal(snap4.stats.totalItems, 2);
+      assert.equal(snap4.cacheInfo.cacheHits, 2);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects tampered disk cache records outside allowed roots or extensions', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-mg-tamper-'));
+    const cacheDir = path.join(tmp, 'cache');
+    const dataRoot = path.join(tmp, 'data');
+    try {
+      const conv = path.join(dataRoot, 'brain', 'conv-1');
+      fs.mkdirSync(conv, { recursive: true });
+      const dirMtime = fs.statSync(conv).mtimeMs;
+      writeBytes(path.join(tmp, 'secret.png'), 64);
+
+      fs.mkdirSync(cacheDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(cacheDir, 'index-cache.json'),
+        JSON.stringify({
+          version: 2,
+          dataRoot,
+          savedAt: Date.now(),
+          folders: {
+            'brain:conv-1': {
+              dirMtimes: { '': dirMtime },
+              records: [
+                {
+                  fileName: 'secret.png',
+                  relToConv: '../../secret.png',
+                  ext: '.png',
+                  mimeType: 'image/png',
+                  kind: 'image',
+                  category: 'artifact',
+                  sizeBytes: 64,
+                  mtimeMs: Date.now(),
+                },
+                {
+                  fileName: 'evil.svg',
+                  relToConv: 'evil.svg',
+                  ext: '.svg',
+                  mimeType: 'image/svg+xml',
+                  kind: 'image',
+                  category: 'artifact',
+                  sizeBytes: 64,
+                  mtimeMs: Date.now(),
+                },
+              ],
+            },
+          },
+        }),
+      );
+
+      const scanner = new MediaScanner(dataRoot, { cacheDir, cacheTtlMs: 0 });
+      const snap = await scanner.ensureSnapshot(true);
+      assert.equal(snap.stats.totalItems, 0);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

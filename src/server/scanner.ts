@@ -24,7 +24,7 @@ import {
   type SortMode,
 } from '../shared/protocol.ts';
 import { loadConversationMetadata, type ConversationMeta } from './metadata.ts';
-import { toFileUri } from './paths.ts';
+import { isLexicallyAllowedMediaPath, toFileUri } from './paths.ts';
 
 const SKIP_DIRS = new Set([
   'node_modules',
@@ -40,7 +40,49 @@ const SKIP_DIRS = new Set([
 ]);
 
 const MAX_SCAN_DEPTH = 5;
-const DEFAULT_CACHE_TTL_MS = 30_000;
+const DEFAULT_CACHE_TTL_MS = 5 * 60_000; // 5 minutes
+const DISK_CACHE_VERSION = 2;
+const DISK_CACHE_FILE_NAME = 'index-cache.json';
+
+/**
+ * High-fanout subtrees (e.g. `.system_generated/steps/<N>/`) can contain 90,000+ empty
+ * folders. We track the parent directory's mtime (which updates whenever a new step
+ * folder is added) plus every directory that actually contains media files.
+ */
+function shouldAlwaysTrackDirMtime(relDir: string): boolean {
+  if (relDir === '') return true;
+  const parts = relDir.split('/');
+  if (parts[0] === '.system_generated') {
+    return parts.length <= 2 || (parts[1] === 'logs' && parts[2] === 'media');
+  }
+  return true;
+}
+
+type ScanBucket = 'brain' | 'browser_recordings';
+
+interface CachedMediaRecord {
+  fileName: string;
+  relToConv: string;
+  ext: string;
+  mimeType: string;
+  kind: MediaKind;
+  category: MediaCategory;
+  sizeBytes: number;
+  mtimeMs: number;
+}
+
+interface CachedFolderEntry {
+  /** Map of subdirectory path relative to the conversation folder ("" for root) to its mtimeMs. */
+  dirMtimes: Record<string, number>;
+  records: CachedMediaRecord[];
+}
+
+interface DiskCachePayload {
+  version: number;
+  dataRoot: string;
+  savedAt: number;
+  folders: Record<string, CachedFolderEntry>;
+}
 
 function getMediaInfo(fileName: string): { ext: string; mimeType: string; kind: MediaKind } | null {
   const ext = path.extname(fileName).toLowerCase();
@@ -100,9 +142,21 @@ function walkConversationDir(
   dir: string,
   convDir: string,
   depth: number,
-  out: Array<{ fullPath: string; relToConv: string; fileName: string }>,
+  dirMtimes: Record<string, number>,
+  out: CachedMediaRecord[],
+  bucket: ScanBucket,
 ): void {
   if (depth > MAX_SCAN_DEPTH) return;
+
+  let dirStat: fs.Stats;
+  try {
+    dirStat = fs.statSync(dir);
+  } catch {
+    return;
+  }
+  const relDir = path.relative(convDir, dir).replace(/\\/g, '/');
+  const alwaysTrack = shouldAlwaysTrackDirMtime(relDir);
+  const startCount = out.length;
 
   let entries: fs.Dirent[];
   try {
@@ -111,20 +165,69 @@ function walkConversationDir(
     return;
   }
 
+  let hasDirectMedia = false;
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (SKIP_DIRS.has(entry.name)) continue;
-      walkConversationDir(fullPath, convDir, depth + 1, out);
+      walkConversationDir(fullPath, convDir, depth + 1, dirMtimes, out, bucket);
     } else if (entry.isFile()) {
-      if (!getMediaInfo(entry.name)) continue;
+      const info = getMediaInfo(entry.name);
+      if (!info) continue;
+
+      let stat: fs.Stats;
+      try {
+        stat = fs.statSync(fullPath);
+      } catch {
+        continue;
+      }
+      if (!stat.isFile() || stat.size === 0) continue;
+
+      hasDirectMedia = true;
+      const relToConv = path.relative(convDir, fullPath).replace(/\\/g, '/');
+      const category: MediaCategory =
+        bucket === 'browser_recordings'
+          ? info.kind === 'video'
+            ? 'recording'
+            : 'browser_screenshot'
+          : classifyBrainMedia(relToConv, info.kind);
+
       out.push({
-        fullPath,
-        relToConv: path.relative(convDir, fullPath),
         fileName: entry.name,
+        relToConv,
+        ext: info.ext,
+        mimeType: info.mimeType,
+        kind: info.kind,
+        category,
+        sizeBytes: stat.size,
+        mtimeMs: stat.mtimeMs,
       });
     }
   }
+
+  if (alwaysTrack || hasDirectMedia || out.length > startCount) {
+    dirMtimes[relDir] = dirStat.mtimeMs;
+  }
+}
+
+function isFolderCacheFresh(convDir: string, entry: CachedFolderEntry): boolean {
+  const relDirs = Object.keys(entry.dirMtimes);
+  if (relDirs.length === 0) return false;
+
+  for (const relDir of relDirs) {
+    const targetDir = relDir ? path.join(convDir, relDir) : convDir;
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(targetDir);
+    } catch {
+      return false;
+    }
+    if (!stat.isDirectory()) return false;
+    if (Math.abs(stat.mtimeMs - entry.dirMtimes[relDir]) > 1) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function buildConversationLabel(convId: string, meta?: ConversationMeta): string {
@@ -132,25 +235,76 @@ function buildConversationLabel(convId: string, meta?: ConversationMeta): string
   return `Conversation ${convId.slice(0, 8)}`;
 }
 
+function normalizeRootKey(root: string): string {
+  const resolved = path.resolve(root);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function isValidCachedRecord(record: unknown): record is CachedMediaRecord {
+  if (!record || typeof record !== 'object') return false;
+  const r = record as Partial<CachedMediaRecord>;
+  return (
+    typeof r.fileName === 'string' &&
+    typeof r.relToConv === 'string' &&
+    !r.relToConv.includes('..') &&
+    !path.isAbsolute(r.relToConv) &&
+    typeof r.ext === 'string' &&
+    typeof r.mimeType === 'string' &&
+    (r.kind === 'image' || r.kind === 'video') &&
+    typeof r.category === 'string' &&
+    ALL_CATEGORIES.includes(r.category as MediaCategory) &&
+    typeof r.sizeBytes === 'number' &&
+    r.sizeBytes > 0 &&
+    typeof r.mtimeMs === 'number'
+  );
+}
+
+export interface ScanStatsExtras {
+  cacheHits: number;
+  cacheMisses: number;
+  usedDiskCache: boolean;
+}
+
 export interface ScanSnapshot {
   items: MediaItem[];
   byId: Map<string, MediaItem>;
   stats: MediaStats;
+  cacheInfo: ScanStatsExtras;
+}
+
+export interface MediaScannerOptions {
+  cacheTtlMs?: number;
+  cacheDir?: string | null;
 }
 
 export class MediaScanner {
   private readonly dataRoot: string;
   private readonly cacheTtlMs: number;
+  private readonly cacheDir: string | null;
+  private readonly cacheFilePath: string | null;
   private snapshot: ScanSnapshot | null = null;
+  private folderCache = new Map<string, CachedFolderEntry>();
+  private diskCacheLoaded = false;
   private scanningPromise: Promise<ScanSnapshot> | null = null;
 
-  constructor(dataRoot: string, cacheTtlMs: number = DEFAULT_CACHE_TTL_MS) {
+  constructor(dataRoot: string, options: number | MediaScannerOptions = DEFAULT_CACHE_TTL_MS) {
     this.dataRoot = path.resolve(dataRoot);
-    this.cacheTtlMs = cacheTtlMs;
+    if (typeof options === 'number') {
+      this.cacheTtlMs = options;
+      this.cacheDir = null;
+    } else {
+      this.cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
+      this.cacheDir = options.cacheDir ? path.resolve(options.cacheDir) : null;
+    }
+    this.cacheFilePath = this.cacheDir ? path.join(this.cacheDir, DISK_CACHE_FILE_NAME) : null;
   }
 
   getDataRoot(): string {
     return this.dataRoot;
+  }
+
+  getCacheFilePath(): string | null {
+    return this.cacheFilePath;
   }
 
   async ensureSnapshot(forceRefresh = false): Promise<ScanSnapshot> {
@@ -176,150 +330,189 @@ export class MediaScanner {
     return snap.byId.get(id);
   }
 
+  private loadDiskCacheOnce(): boolean {
+    if (this.diskCacheLoaded) return false;
+    this.diskCacheLoaded = true;
+    if (!this.cacheFilePath || !fs.existsSync(this.cacheFilePath)) return false;
+
+    try {
+      const raw = fs.readFileSync(this.cacheFilePath, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<DiskCachePayload>;
+      if (parsed.version !== DISK_CACHE_VERSION) return false;
+      if (typeof parsed.dataRoot !== 'string') return false;
+      if (normalizeRootKey(parsed.dataRoot) !== normalizeRootKey(this.dataRoot)) return false;
+      if (!parsed.folders || typeof parsed.folders !== 'object') return false;
+
+      let loadedCount = 0;
+      for (const [key, entry] of Object.entries(parsed.folders)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const rawEntry = entry as Partial<CachedFolderEntry>;
+        if (!rawEntry.dirMtimes || typeof rawEntry.dirMtimes !== 'object' || !Array.isArray(rawEntry.records)) {
+          continue;
+        }
+        const dirMtimes: Record<string, number> = {};
+        let validDirs = true;
+        for (const [relDir, mtime] of Object.entries(rawEntry.dirMtimes)) {
+          if (typeof mtime !== 'number' || relDir.includes('..') || path.isAbsolute(relDir)) {
+            validDirs = false;
+            break;
+          }
+          dirMtimes[relDir] = mtime;
+        }
+        if (!validDirs || Object.keys(dirMtimes).length === 0) continue;
+
+        const records = rawEntry.records.filter(isValidCachedRecord);
+        this.folderCache.set(key, { dirMtimes, records });
+        loadedCount += 1;
+      }
+      return loadedCount > 0;
+    } catch {
+      // Corrupt or unreadable cache file — safely ignore and rebuild.
+      this.folderCache.clear();
+      return false;
+    }
+  }
+
+  private saveDiskCache(): void {
+    if (!this.cacheDir || !this.cacheFilePath) return;
+    try {
+      fs.mkdirSync(this.cacheDir, { recursive: true });
+      const payload: DiskCachePayload = {
+        version: DISK_CACHE_VERSION,
+        dataRoot: this.dataRoot,
+        savedAt: Date.now(),
+        folders: Object.fromEntries(this.folderCache.entries()),
+      };
+      const tmpPath = path.join(this.cacheDir, `${DISK_CACHE_FILE_NAME}.tmp.${process.pid}`);
+      fs.writeFileSync(tmpPath, JSON.stringify(payload), 'utf8');
+      fs.renameSync(tmpPath, this.cacheFilePath);
+    } catch {
+      // Best-effort persistence: never fail a media scan if cache dir is unwritable.
+    }
+  }
+
+  private scanBucket(
+    bucket: ScanBucket,
+    metadata: Map<string, ConversationMeta>,
+    seenKeys: Set<string>,
+    items: MediaItem[],
+    byId: Map<string, MediaItem>,
+    byCategory: Record<MediaCategory, number>,
+    conversationsSeen: Set<string>,
+    projectsSeen: Set<string>,
+    counters: { totalBytes: number; cacheHits: number; cacheMisses: number; dirty: boolean },
+  ): void {
+    const bucketRoot = path.join(this.dataRoot, bucket);
+    if (!fs.existsSync(bucketRoot)) return;
+
+    let convEntries: fs.Dirent[];
+    try {
+      convEntries = fs.readdirSync(bucketRoot, { withFileTypes: true });
+    } catch {
+      return;
+    }
+
+    for (const convEntry of convEntries) {
+      if (!convEntry.isDirectory()) continue;
+      const convId = convEntry.name;
+      const convDir = path.join(bucketRoot, convId);
+      const cacheKey = `${bucket}:${convId}`;
+      seenKeys.add(cacheKey);
+
+      let entry = this.folderCache.get(cacheKey);
+      if (entry && isFolderCacheFresh(convDir, entry)) {
+        counters.cacheHits += 1;
+      } else {
+        counters.cacheMisses += 1;
+        counters.dirty = true;
+        const dirMtimes: Record<string, number> = {};
+        const records: CachedMediaRecord[] = [];
+        walkConversationDir(convDir, convDir, 0, dirMtimes, records, bucket);
+        entry = { dirMtimes, records };
+        this.folderCache.set(cacheKey, entry);
+      }
+
+      if (entry.records.length === 0) continue;
+
+      const meta = metadata.get(convId);
+      const conversationTitle = buildConversationLabel(convId, meta);
+      const projectName = meta?.projectName || 'Unassigned';
+      const projectId = meta?.projectId || '';
+      const isSubagent = meta?.isSubagent ?? false;
+
+      for (const rec of entry.records) {
+        const fullPath = path.join(convDir, rec.relToConv);
+        // Fast lexical guard during index hydration; preview/reveal/open enforce realpathSync containment.
+        if (!isLexicallyAllowedMediaPath(fullPath, this.dataRoot)) continue;
+
+        const relativePath = `${bucket}/${convId}/${rec.relToConv}`.replace(/\\/g, '/');
+        const id = makeItemId(relativePath);
+
+        const item: MediaItem = {
+          id,
+          fileName: rec.fileName,
+          filePath: fullPath,
+          relativePath,
+          fileUri: toFileUri(fullPath),
+          ext: rec.ext,
+          mimeType: rec.mimeType,
+          kind: rec.kind,
+          category: rec.category,
+          sizeBytes: rec.sizeBytes,
+          mtimeMs: rec.mtimeMs,
+          conversationId: convId,
+          conversationTitle,
+          projectName,
+          projectId,
+          isSubagent,
+        };
+
+        items.push(item);
+        byId.set(id, item);
+        byCategory[rec.category] += 1;
+        counters.totalBytes += rec.sizeBytes;
+        conversationsSeen.add(convId);
+        projectsSeen.add(projectName);
+      }
+    }
+  }
+
   private async scan(): Promise<ScanSnapshot> {
     const startedAt = Date.now();
+    const usedDiskCache = this.loadDiskCacheOnce();
     const metadata = await loadConversationMetadata(this.dataRoot);
+
     const items: MediaItem[] = [];
     const byId = new Map<string, MediaItem>();
     const byCategory = createEmptyCategoryCounts();
     const conversationsSeen = new Set<string>();
     const projectsSeen = new Set<string>();
-    let totalBytes = 0;
+    const seenKeys = new Set<string>();
+    const counters = { totalBytes: 0, cacheHits: 0, cacheMisses: 0, dirty: false };
 
-    // 1. Scan brain/<conversationId>/
-    const brainRoot = path.join(this.dataRoot, 'brain');
-    if (fs.existsSync(brainRoot)) {
-      let convEntries: fs.Dirent[] = [];
-      try {
-        convEntries = fs.readdirSync(brainRoot, { withFileTypes: true });
-      } catch {
-        convEntries = [];
-      }
+    this.scanBucket('brain', metadata, seenKeys, items, byId, byCategory, conversationsSeen, projectsSeen, counters);
+    this.scanBucket(
+      'browser_recordings',
+      metadata,
+      seenKeys,
+      items,
+      byId,
+      byCategory,
+      conversationsSeen,
+      projectsSeen,
+      counters,
+    );
 
-      for (const convEntry of convEntries) {
-        if (!convEntry.isDirectory()) continue;
-        const convId = convEntry.name;
-        const convDir = path.join(brainRoot, convId);
-        const found: Array<{ fullPath: string; relToConv: string; fileName: string }> = [];
-        walkConversationDir(convDir, convDir, 0, found);
-
-        const meta = metadata.get(convId);
-        const conversationTitle = buildConversationLabel(convId, meta);
-        const projectName = meta?.projectName || 'Unassigned';
-        const projectId = meta?.projectId || '';
-        const isSubagent = meta?.isSubagent ?? false;
-
-        for (const f of found) {
-          const info = getMediaInfo(f.fileName);
-          if (!info) continue;
-
-          let stat: fs.Stats;
-          try {
-            stat = fs.statSync(f.fullPath);
-          } catch {
-            continue;
-          }
-          if (!stat.isFile() || stat.size === 0) continue;
-
-          const relativePath = path.relative(this.dataRoot, f.fullPath).replace(/\\/g, '/');
-          const id = makeItemId(relativePath);
-          const category = classifyBrainMedia(f.relToConv, info.kind);
-
-          const item: MediaItem = {
-            id,
-            fileName: f.fileName,
-            filePath: f.fullPath,
-            relativePath,
-            fileUri: toFileUri(f.fullPath),
-            ext: info.ext,
-            mimeType: info.mimeType,
-            kind: info.kind,
-            category,
-            sizeBytes: stat.size,
-            mtimeMs: stat.mtimeMs,
-            conversationId: convId,
-            conversationTitle,
-            projectName,
-            projectId,
-            isSubagent,
-          };
-
-          items.push(item);
-          byId.set(id, item);
-          byCategory[category] += 1;
-          totalBytes += stat.size;
-          conversationsSeen.add(convId);
-          projectsSeen.add(projectName);
-        }
+    // Prune deleted conversation directories from the cache.
+    for (const existingKey of [...this.folderCache.keys()]) {
+      if (!seenKeys.has(existingKey)) {
+        this.folderCache.delete(existingKey);
+        counters.dirty = true;
       }
     }
 
-    // 2. Scan browser_recordings/<conversationId>/
-    const recRoot = path.join(this.dataRoot, 'browser_recordings');
-    if (fs.existsSync(recRoot)) {
-      let recEntries: fs.Dirent[] = [];
-      try {
-        recEntries = fs.readdirSync(recRoot, { withFileTypes: true });
-      } catch {
-        recEntries = [];
-      }
-
-      for (const recEntry of recEntries) {
-        if (!recEntry.isDirectory()) continue;
-        const convId = recEntry.name;
-        const convDir = path.join(recRoot, convId);
-        const found: Array<{ fullPath: string; relToConv: string; fileName: string }> = [];
-        walkConversationDir(convDir, convDir, 0, found);
-
-        const meta = metadata.get(convId);
-        const conversationTitle = buildConversationLabel(convId, meta);
-        const projectName = meta?.projectName || 'Unassigned';
-        const projectId = meta?.projectId || '';
-        const isSubagent = meta?.isSubagent ?? false;
-
-        for (const f of found) {
-          const info = getMediaInfo(f.fileName);
-          if (!info) continue;
-
-          let stat: fs.Stats;
-          try {
-            stat = fs.statSync(f.fullPath);
-          } catch {
-            continue;
-          }
-          if (!stat.isFile() || stat.size === 0) continue;
-
-          const relativePath = path.relative(this.dataRoot, f.fullPath).replace(/\\/g, '/');
-          const id = makeItemId(relativePath);
-          const category: MediaCategory = info.kind === 'video' ? 'recording' : 'browser_screenshot';
-
-          const item: MediaItem = {
-            id,
-            fileName: f.fileName,
-            filePath: f.fullPath,
-            relativePath,
-            fileUri: toFileUri(f.fullPath),
-            ext: info.ext,
-            mimeType: info.mimeType,
-            kind: info.kind,
-            category,
-            sizeBytes: stat.size,
-            mtimeMs: stat.mtimeMs,
-            conversationId: convId,
-            conversationTitle,
-            projectName,
-            projectId,
-            isSubagent,
-          };
-
-          items.push(item);
-          byId.set(id, item);
-          byCategory[category] += 1;
-          totalBytes += stat.size;
-          conversationsSeen.add(convId);
-          projectsSeen.add(projectName);
-        }
-      }
+    if (counters.dirty) {
+      this.saveDiskCache();
     }
 
     // Default sort: newest first
@@ -328,7 +521,7 @@ export class MediaScanner {
     const scannedAt = Date.now();
     const stats: MediaStats = {
       totalItems: items.length,
-      totalBytes,
+      totalBytes: counters.totalBytes,
       totalConversations: conversationsSeen.size,
       totalProjects: projectsSeen.size,
       scannedAt,
@@ -337,7 +530,16 @@ export class MediaScanner {
       byCategory,
     };
 
-    return { items, byId, stats };
+    return {
+      items,
+      byId,
+      stats,
+      cacheInfo: {
+        cacheHits: counters.cacheHits,
+        cacheMisses: counters.cacheMisses,
+        usedDiskCache,
+      },
+    };
   }
 
   async search(req: SearchMediaRequest = {}): Promise<SearchMediaResponse> {
@@ -356,7 +558,6 @@ export class MediaScanner {
     const offset = Math.max(0, Math.floor(req.offset ?? 0));
     const limit = Math.min(200, Math.max(1, Math.floor(req.limit ?? 60)));
 
-    // Compute facets across the current search query / project / kind scope.
     const categoryCounts = createEmptyCategoryCounts();
     const projectCounts = new Map<string, number>();
     const conversationMap = new Map<string, ConversationFacet>();
@@ -370,7 +571,6 @@ export class MediaScanner {
         if (!haystack.includes(query)) continue;
       }
 
-      // Project & conversation facets reflect active category selection.
       if (activeCategories.has(item.category)) {
         projectCounts.set(item.projectName, (projectCounts.get(item.projectName) ?? 0) + 1);
       }
@@ -395,7 +595,6 @@ export class MediaScanner {
 
       if (conversationFilter && item.conversationId !== conversationFilter) continue;
 
-      // Category counts ignore the active category toggle so users can see counts before enabling a pill.
       categoryCounts[item.category] += 1;
 
       if (!activeCategories.has(item.category)) continue;
@@ -410,7 +609,6 @@ export class MediaScanner {
     } else if (sort === 'name') {
       matched.sort((a, b) => a.fileName.localeCompare(b.fileName));
     }
-    // 'newest' is already the base snapshot order.
 
     const page = matched.slice(offset, offset + limit);
 

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Native MCP App plugin for Google Antigravity (`aux_pane` and `global` sidebar entrypoints).
 - Local media scanner covering `brain/` (`artifact`, `browser_screenshot`, `step_media`, `temp_media`, `scratch`, `user_uploaded`, `recording`) and `browser_recordings/`.
+- Persistent incremental disk cache (`${PLUGIN_DATA}/index-cache.json`) tracking per-directory `mtime` fingerprints with atomic writes and validation on hydration, plus a 5-minute in-memory TTL.
 - Read-only `conversation_summaries.db` integration using built-in `node:sqlite` for project names and conversation titles.
 - Responsive React UI with host theme synchronization, search, project/conversation filters, category chips, sorting, conversation grouping, and compact grid toggle.
 - Concurrency-limited lazy preview loader with server- and client-side LRU caching.

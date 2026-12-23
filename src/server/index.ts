@@ -19,13 +19,14 @@ import {
   type MediaPreviewResponse,
 } from '../shared/protocol.ts';
 import { openWithDefaultApp, revealInFileManager } from './open-folder.ts';
-import { isAllowedMediaPath, resolveDataRoot } from './paths.ts';
+import { isAllowedMediaPath, resolveCacheDir, resolveDataRoot } from './paths.ts';
 import { PreviewCache } from './preview-cache.ts';
 import { MediaScanner } from './scanner.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataRoot = resolveDataRoot();
-const scanner = new MediaScanner(dataRoot);
+const cacheDir = resolveCacheDir();
+const scanner = new MediaScanner(dataRoot, { cacheDir });
 const previewCache = new PreviewCache();
 
 const categoryEnum = z.enum(ALL_CATEGORIES as [MediaCategory, ...MediaCategory[]]);
@@ -250,7 +251,7 @@ server.registerTool(
       `Scratch images: ${s.byCategory.scratch}`,
       `User uploads: ${s.byCategory.user_uploaded}`,
       `Recordings: ${s.byCategory.recording}`,
-      `Scan time: ${s.scanDurationMs} ms`,
+      `Scan time: ${s.scanDurationMs} ms (folder cache: ${snap.cacheInfo.cacheHits} hit / ${snap.cacheInfo.cacheMisses} miss, disk cache: ${snap.cacheInfo.usedDiskCache ? 'loaded' : 'cold'})`,
     ].join('\n');
 
     return {

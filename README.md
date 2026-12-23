@@ -24,6 +24,7 @@ A native **Google Antigravity** plugin powered by an **MCP App** UI (`@modelcont
   - **User Uploads** (`.user_uploaded/`) — available as a one-click toggle chip (off by default)
 - **Project & Conversation Enrichment** — reads titles and workspace names from `conversation_summaries.db` in read-only mode using Node's built-in `node:sqlite` (gracefully degrades to conversation IDs if unavailable).
 - **Search, Facets & Grouping** — debounced text search, project/conversation dropdowns, category chips with live counts, sorting (`newest`, `oldest`, `largest`, `name`), flat vs. conversation-grouped view, and compact/comfortable grid density.
+- **Persistent Incremental Caching** — stores a per-conversation folder index (with subdirectory `mtime` fingerprints) in `${PLUGIN_DATA}/index-cache.json` and keeps results warm in memory (5-minute TTL) so restarts and refreshes only rescan new or changed folders.
 - **Lazy Preview Loader** — `IntersectionObserver` + concurrency-limited queue (max 4 in-flight requests) + LRU caching on both server and client.
 - **Lightbox Viewer** — zoom (`+`/`-`/`0`/scroll wheel), drag-to-pan, keyboard navigation (`ArrowLeft`/`ArrowRight`/`Esc`), inline `.webm`/`.mp4` video playback, copy path, reveal in Explorer/Finder/xdg-open, open externally, open in side pane, and **Attach to Chat** (`updateModelContext`).
 - **Before / After Comparison** — select any two images to compare **Side by Side** or with a draggable **Split Slider**.
@@ -114,6 +115,11 @@ By default the server scans `~/.gemini/antigravity`. You can override this via e
 
 - Environment variable: `ANTIGRAVITY_MEDIA_ROOT=/path/to/antigravity`
 - CLI flag: `node dist/server.mjs --data-dir=/path/to/antigravity`
+
+The persistent incremental disk cache defaults to `${PLUGIN_DATA}/index-cache.json` via `mcp_config.json` and can be overridden with:
+
+- Environment variable: `ANTIGRAVITY_MEDIA_CACHE_DIR=/path/to/cache`
+- CLI flag: `node dist/server.mjs --cache-dir=/path/to/cache`
 
 For fast UI iteration without rebuilding the server, set `MEDIA_GALLERY_APP_HTML` to your HTML bundle path.
 

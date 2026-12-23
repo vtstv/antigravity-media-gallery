@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { isAllowedMediaExtension, isAllowedMediaPath, isPathInsideRoot, resolveDataRoot } from '../src/server/paths.ts';
+import { isAllowedMediaExtension, isAllowedMediaPath, isPathInsideRoot, resolveCacheDir, resolveDataRoot } from '../src/server/paths.ts';
 import { isSafeMediaDataUri } from '../src/shared/protocol.ts';
 import { extractProjectName } from '../src/server/metadata.ts';
 
@@ -65,6 +65,15 @@ describe('paths', () => {
     assert.equal(resolveDataRoot(['--data-dir', custom], {}), path.resolve(custom));
     assert.equal(resolveDataRoot([], { ANTIGRAVITY_MEDIA_ROOT: custom }), path.resolve(custom));
     assert.equal(resolveDataRoot([], {}), path.join(os.homedir(), '.gemini', 'antigravity'));
+  });
+
+  it('resolves cache dir and ignores unexpanded placeholders', () => {
+    const custom = path.join(os.tmpdir(), 'custom-cache');
+    assert.equal(resolveCacheDir([`--cache-dir=${custom}`], {}), path.resolve(custom));
+    assert.equal(resolveCacheDir(['--cache-dir', custom], {}), path.resolve(custom));
+    assert.equal(resolveCacheDir([], { ANTIGRAVITY_MEDIA_CACHE_DIR: custom }), path.resolve(custom));
+    assert.equal(resolveCacheDir(['--cache-dir=${PLUGIN_DATA}'], {}), null);
+    assert.equal(resolveCacheDir([], {}), null);
   });
 });
 
