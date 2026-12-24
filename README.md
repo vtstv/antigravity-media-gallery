@@ -6,6 +6,14 @@
 
 A native **Google Antigravity** plugin powered by an **MCP App** UI (`@modelcontextprotocol/ext-apps`) that lets you browse, filter, preview, compare, and attach screenshots and browser recordings captured by Antigravity agents across **all conversations and projects**.
 
+### Quick Install with One Prompt
+
+Paste this prompt into Google Antigravity to install the latest pre-built release automatically (requires **Node.js `>= 22.5`**, no `git` or `npm` needed):
+
+```text
+Install the latest Media Gallery plugin release zip from https://github.com/vtstv/media-gallery-for-antigravity/releases/latest into my Google Antigravity plugins directory (~/.gemini/config/plugins/media-gallery) without editing config.json. Verify the SHA-256 checksum listed in the release notes, confirm Node.js >= 22.5 is available, and tell me how to open it.
+```
+
 ![Media Gallery screenshot](assets/screenshot.jpg)
 
 - **Zero background ports** — runs cleanly over stdio MCP inside the Antigravity App.
